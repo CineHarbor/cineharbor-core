@@ -75,9 +75,6 @@ pub use cineharbor_core::model::{
     SuggestionsResponse,
 };
 
-mod addon_douban;
-mod addon_live;
-mod addon_vod;
 mod content_detail;
 mod content_search;
 mod download_runtime;
@@ -1819,17 +1816,7 @@ type AppResult<T> = std::result::Result<T, AppError>;
 pub async fn run(cli: Cli) -> Result<()> {
     let state = AppState::from_cli(&cli)?;
     spawn_background_tasks(state.clone());
-    let addon_host = cineharbor_addon_host::AddonHost::default()
-        .with_addon(std::sync::Arc::new(addon_live::BuiltinLiveAddon::new(
-            state.clone(),
-        )))
-        .with_addon(std::sync::Arc::new(addon_douban::BuiltinDoubanAddon::new(
-            state.clone(),
-        )))
-        .with_addon(std::sync::Arc::new(addon_vod::BuiltinVodAddon::new(
-            state.clone(),
-        )));
-    let app = build_router(state.clone()).nest("/addons", addon_host.router());
+    let app = build_router(state.clone());
     let listener = TcpListener::bind(state.bind_addr())
         .await
         .context("failed to bind local service listener")?;
@@ -2657,7 +2644,6 @@ async fn import_admin_data_migration(
     }))
 }
 
-#[allow(unreachable_code)]
 async fn update_admin_config_file(
     State(state): State<AppState>,
     Json(payload): Json<AdminConfigFileRequest>,
@@ -2671,92 +2657,18 @@ async fn update_admin_config_file(
     )
     .map_err(|error| AppError::internal(error.to_string()))?;
 
-    return no_store_json_response(&json!({
-        "success": true,
-        "message": "閰嶇疆鏂囦欢鏇存柊鎴愬姛"
-    }));
-
-    let config_file = payload.config_file.trim();
-    if config_file.is_empty() {
-        return Err(AppError::bad_request("配置文件内容不能为空"));
-    }
-
-    serde_json::from_str::<Value>(config_file)
-        .map_err(|error| AppError::bad_request(format!("配置文件格式错误: {error}")))?;
-
-    state
-        .write_raw_config(config_file)
-        .map_err(|error| AppError::internal(error.to_string()))?;
-
-    let mut persistence = state
-        .load_admin_persistence()
-        .map_err(|error| AppError::internal(error.to_string()))?;
-    persistence.config.config_subscribtion.url =
-        normalize_owned_string(payload.subscription_url).unwrap_or_default();
-    persistence.config.config_subscribtion.auto_update = payload.auto_update.unwrap_or(false);
-    persistence.config.config_subscribtion.last_check =
-        normalize_owned_string(payload.last_check_time).unwrap_or_default();
-
-    state
-        .save_admin_persistence(&persistence)
-        .map_err(|error| AppError::internal(error.to_string()))?;
-
     no_store_json_response(&json!({
         "success": true,
         "message": "配置文件更新成功"
     }))
 }
 
-#[allow(unreachable_code)]
 async fn fetch_admin_config_subscription(
     State(state): State<AppState>,
     Json(payload): Json<AdminConfigSubscriptionFetchRequest>,
 ) -> AppResult<Response> {
     let config_content =
         fetch_admin_config_subscription_content(&state, payload.url.trim()).await?;
-
-    return no_store_json_response(&json!({
-        "success": true,
-        "configContent": config_content,
-        "message": "閰嶇疆鎷夊彇鎴愬姛"
-    }));
-
-    let url = payload.url.trim().to_string();
-    if url.is_empty() {
-        return Err(AppError::bad_request("缺少URL参数"));
-    }
-
-    let upstream_response = state
-        .client
-        .get(&url)
-        .timeout(Duration::from_millis(DEFAULT_PROXY_TIMEOUT_MS))
-        .send()
-        .await
-        .map_err(|error| AppError::new(StatusCode::BAD_GATEWAY, error.to_string()))?;
-
-    if !upstream_response.status().is_success() {
-        return Err(AppError::new(
-            StatusCode::BAD_GATEWAY,
-            format!(
-                "请求失败: {} {}",
-                upstream_response.status(),
-                upstream_response
-                    .status()
-                    .canonical_reason()
-                    .unwrap_or("upstream error")
-            ),
-        ));
-    }
-
-    let encoded_content = upstream_response
-        .text()
-        .await
-        .map_err(|error| AppError::new(StatusCode::BAD_GATEWAY, error.to_string()))?;
-    let decoded_content = bs58::decode(encoded_content.trim())
-        .into_vec()
-        .map_err(|error| AppError::bad_request(format!("配置订阅解码失败: {error}")))?;
-    let config_content = String::from_utf8(decoded_content)
-        .map_err(|error| AppError::bad_request(format!("配置订阅内容不是有效UTF-8: {error}")))?;
 
     no_store_json_response(&json!({
         "success": true,
