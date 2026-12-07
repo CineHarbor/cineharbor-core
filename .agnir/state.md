@@ -23,3 +23,7 @@ Project `urn:cineharbor:project:cineharbor-core`; lineage `urn:cineharbor:lineag
 ## 2026-10-18 secure SDK alignment candidate
 
 The verified SDK source security repair merged to 10ce024c9f5b1ea739fca9e239488ee4411f403c (rustls 0.23.45), pending its exact two main passes when this candidate was created. Core's ci/dependency.json now pins this immutable SDK and its own Rust Cargo.lock's rustls entry moves 0.23.43 → 0.23.45 with the official crates.io-index checksum (no blanket resolution changes). This preserves client signed-media wire semantics. Hosted PR check/wasm/test/strict clippy are required; downstream Web/Desktop immutable pins must be repointed after successful Core main matrices. Security/license/production/native final acceptance remains open. RELEASE_READY=false.
+
+## 2026-12-07 local-service built-in addon cleanup and mojibake fix
+
+On top of `dc94a18`, commit `1ad7e7d` removed obsolete duplicate built-in addons (`addon_douban.rs`, `addon_live.rs`, `addon_vod.rs`), their `/addons` mount and unused `cineharbor-addon-host`/`async-trait` dependencies from `cineharbor-local-service`, and fixed garbled Chinese messages plus unreachable dead code in `update_admin_config_file` and `fetch_admin_config_subscription`. Local `cargo check --workspace` and `cargo test --workspace` passed before push. Hosted CI runs on `main` remain required before advancing downstream pins; `RELEASE_READY=false; PUBLIC_RELEASE_EXECUTED=false`.
